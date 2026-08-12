@@ -26,6 +26,7 @@ jobs:
         uses: actions/checkout@v6
       - name: Verify
         run: |
+          set -x
           test -f index.html
           grep -Fq 'name="viewport"' index.html
           grep -Fq 'PIPROOM-' index.html
