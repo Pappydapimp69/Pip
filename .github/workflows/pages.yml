@@ -1,0 +1,57 @@
+name: Deploy Pip's Room to Pages
+run-name: Pip's Room ${{ github.sha }}
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Verify
+        run: |
+          test -f index.html
+          grep -Fq 'name="viewport"' index.html
+          grep -Fq 'PIPROOM-' index.html
+          grep -Fq 'overdrive75_pip_companion_v1' index.html
+          # the companion must never write the arena's saves
+          ! grep -E 'setItem\("overdrive75_pip_v2|setItem\("overdrive75_player_heart_total|setItem\("overdrive75_star_echo' index.html
+          # inline script must parse
+          python3 - <<'PY'
+          import re
+          js = re.search(r'<script>\n(.*)</script>', open('index.html').read(), re.S).group(1)
+          open('/tmp/pip-inline.js','w').write(js)
+          PY
+          node --check /tmp/pip-inline.js
+      - name: Assemble site
+        run: |
+          rm -rf _site; mkdir _site
+          cp index.html _site/
+          touch _site/.nojekyll
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+        with:
+          enablement: true
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
